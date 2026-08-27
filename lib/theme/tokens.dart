@@ -73,11 +73,6 @@ class RoomlyColors {
   );
 }
 
-/// Photography in the prototype is served through a `--wash` filter that
-/// desaturates it slightly so it sits inside the sand palette. Flutter has no
-/// saturation filter on `Image`, so we approximate with a low-opacity scrim.
-const washScrim = Color(0x0F201E1D);
-
 class RoomlyTheme extends InheritedWidget {
   const RoomlyTheme({super.key, required this.colors, required super.child});
 

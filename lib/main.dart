@@ -1,122 +1,152 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
-void main() {
-  runApp(const MyApp());
-}
+import 'screens/account.dart';
+import 'screens/create_flow.dart';
+import 'screens/capture.dart';
+import 'screens/editing.dart';
+import 'screens/entry.dart';
+import 'screens/library.dart';
+import 'screens/result.dart';
+import 'screens/states.dart';
+import 'state/app_state.dart';
+import 'theme/tokens.dart';
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+void main() => runApp(const RoomlyApp());
 
-  // This widget is the root of your application.
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
-      ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
-    );
-  }
-}
+class RoomlyApp extends StatefulWidget {
+  const RoomlyApp({super.key, this.initialRoute = '/', this.startDark = false});
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
+  /// Overridable so tests (and future deep links) can open a screen directly.
+  final String initialRoute;
+  final bool startDark;
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  State<RoomlyApp> createState() => _RoomlyAppState();
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+class _RoomlyAppState extends State<RoomlyApp> {
+  late final AppState _state = AppState()..dark = widget.startDark;
 
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
-    });
+  @override
+  void dispose() {
+    _state.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
-    return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
+    return AppStateScope(
+      notifier: _state,
+      child: AnimatedBuilder(
+        animation: _state,
+        builder: (context, _) {
+          final colors = _state.dark ? RoomlyColors.dark : RoomlyColors.light;
+          SystemChrome.setSystemUIOverlayStyle(
+            _state.dark
+                ? SystemUiOverlayStyle.light.copyWith(
+                    statusBarColor: Colors.transparent,
+                  )
+                : SystemUiOverlayStyle.dark.copyWith(
+                    statusBarColor: Colors.transparent,
+                  ),
+          );
+          return RoomlyTheme(
+            colors: colors,
+            child: MaterialApp(
+              title: 'Roomly AI',
+              debugShowCheckedModeBanner: false,
+              theme: _materialTheme(colors),
+              initialRoute: widget.initialRoute,
+              routes: _routes,
             ),
-          ],
-        ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+          );
+        },
       ),
     );
   }
+
+  /// Material is only used for ink, page transitions and text defaults — the
+  /// Organic tokens do the actual visual work.
+  ThemeData _materialTheme(RoomlyColors c) {
+    final base = ThemeData(
+      brightness: c.isDark ? Brightness.dark : Brightness.light,
+      useMaterial3: true,
+    );
+    return base.copyWith(
+      scaffoldBackgroundColor: c.bg,
+      splashColor: c.acc.withValues(alpha: 0.08),
+      highlightColor: c.acc.withValues(alpha: 0.05),
+      colorScheme: base.colorScheme.copyWith(
+        primary: c.acc,
+        secondary: c.acc2,
+        surface: c.card,
+      ),
+      textTheme: base.textTheme.apply(
+        fontFamily: 'Figtree',
+        bodyColor: c.ink,
+        displayColor: c.ink,
+      ),
+      sliderTheme: base.sliderTheme.copyWith(
+        activeTrackColor: c.acc,
+        inactiveTrackColor: c.card2,
+        thumbColor: c.acc,
+        overlayColor: c.acc.withValues(alpha: 0.12),
+        trackHeight: 6,
+      ),
+    );
+  }
+
+  static final Map<String, WidgetBuilder> _routes = {
+    // 1 · Entry & onboarding
+    '/': (_) => const SplashScreen(),
+    '/onboard': (_) => const OnboardingScreen(),
+    '/auth': (_) => const AuthScreen(),
+    '/home': (_) => const HomeScreen(),
+    '/home_load': (_) => const HomeLoadingScreen(),
+
+    // 2 · Create flow
+    '/create': (_) => const RoomPhotoScreen(),
+    '/perm_camera': (_) => const CameraPermissionScreen(),
+    '/camera': (_) => const CameraScreen(),
+    '/preview': (_) => const PhotoPreviewScreen(),
+    '/room': (_) => const RoomTypeScreen(),
+    '/furniture': (_) => const FurnitureScreen(),
+    '/decor': (_) => const DecorScreen(),
+    '/style': (_) => const StyleScreen(),
+    '/colors': (_) => const ColorsScreen(),
+    '/prefs': (_) => const PreferencesScreen(),
+    '/advanced': (_) => const AdvancedScreen(),
+    '/placement': (_) => const PlacementScreen(),
+    '/review': (_) => const ReviewScreen(),
+
+    // 3 · Generation & AI editing
+    '/generating': (_) => const GeneratingScreen(),
+    '/result': (_) => const ResultScreen(),
+    '/editmode': (_) => const EditModeScreen(),
+    '/addobj': (_) => const AddObjectScreen(),
+    '/removeobj': (_) => const RemoveObjectScreen(),
+    '/replaceobj': (_) => const ReplaceObjectScreen(),
+
+    // 4 · Library & discovery
+    '/designs': (_) => const MyDesignsScreen(),
+    '/details': (_) => const DesignDetailsScreen(),
+    '/favorites': (_) => const FavoritesScreen(),
+    '/inspiration': (_) => const InspirationScreen(),
+
+    // 5 · Account
+    '/profile': (_) => const ProfileScreen(),
+    '/subscription': (_) => const SubscriptionScreen(),
+    '/credits': (_) => const CreditsScreen(),
+    '/settings': (_) => const SettingsScreen(),
+    '/help': (_) => const HelpScreen(),
+
+    // 6 · Empty & error states
+    '/empty_designs': (_) => const EmptyDesignsScreen(),
+    '/empty_favs': (_) => const EmptyFavoritesScreen(),
+    '/err_gen': (_) => const GenerationFailedScreen(),
+    '/err_photo': (_) => const UnusablePhotoScreen(),
+    '/err_net': (_) => const OfflineScreen(),
+    '/err_credits': (_) => const OutOfCreditsScreen(),
+  };
 }

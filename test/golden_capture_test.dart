@@ -4,10 +4,11 @@ library;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:roomly_ai/main.dart';
+
+import 'support/app_fonts.dart';
 
 /// Renders screens at handset size with the real Organic fonts and the real
 /// photography, so the PNGs under `test/goldens/` show what ships.
@@ -59,68 +60,74 @@ const _captures = <(String route, bool dark)>[
   ('/settings', true),
 ];
 
-Future<void> _loadFonts() async {
-  const families = {
-    'Caprasimo': ['assets/fonts/Caprasimo-Regular.ttf'],
-    'Figtree': [
-      'assets/fonts/Figtree-Regular.ttf',
-      'assets/fonts/Figtree-SemiBold.ttf',
-      'assets/fonts/Figtree-Bold.ttf',
-    ],
-  };
-  for (final entry in families.entries) {
-    final loader = FontLoader(entry.key);
-    for (final path in entry.value) {
-      loader.addFont(rootBundle.load(path));
-    }
-    await loader.load();
-  }
+/// The three screens that own their own bottom inset — no tab bar, no sticky
+/// footer. Captured again with a three-button navigation bar, because that is
+/// where content used to slide underneath the system chrome.
+const _navBarCaptures = <String>['/', '/onboard', '/auth'];
 
-  // flutter_test does not wire up the icon font, so icons would capture as
-  // tofu even though they render fine on device.
-  final icons = FontLoader('MaterialIcons')
-    ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
-  await icons.load();
-}
+const _threeButtonNav = FakeViewPadding(top: 48, bottom: 96); // physical px
 
 void main() {
-  setUpAll(_loadFonts);
+  setUpAll(loadAppFonts);
 
-  setUp(() {
+  void useHandset({FakeViewPadding? padding}) {
     final view =
         TestWidgetsFlutterBinding.instance.platformDispatcher.implicitView!;
     view.devicePixelRatio = 2.0;
     view.physicalSize = const ui.Size(780, 1688);
+    if (padding != null) {
+      view.padding = padding;
+      view.viewPadding = padding;
+    }
     addTearDown(() {
       view.resetPhysicalSize();
       view.resetDevicePixelRatio();
+      view.resetPadding();
+      view.resetViewPadding();
     });
-  });
+  }
+
+  Future<void> capture(
+    WidgetTester tester,
+    String route,
+    bool dark,
+    String file,
+  ) async {
+    await tester.pumpWidget(RoomlyApp(initialRoute: route, startDark: dark));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // Decode the real photography before capturing.
+    await tester.runAsync(() async {
+      for (final element in find.byType(Image).evaluate()) {
+        final image = element.widget as Image;
+        await precacheImage(image.image, element);
+      }
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/$file.png'),
+    );
+  }
 
   for (final (route, dark) in _captures) {
     final name = route == '/' ? 'splash' : route.substring(1);
     final suffix = dark ? '_dark' : '';
 
     testWidgets('golden $name$suffix', (tester) async {
-      await tester.pumpWidget(
-        RoomlyApp(initialRoute: route, startDark: dark),
-      );
-      await tester.pump(const Duration(milliseconds: 400));
+      useHandset();
+      await capture(tester, route, dark, '$name$suffix');
+    });
+  }
 
-      // Decode the real photography before capturing.
-      await tester.runAsync(() async {
-        for (final element in find.byType(Image).evaluate()) {
-          final image = element.widget as Image;
-          await precacheImage(image.image, element);
-        }
-      });
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
+  for (final route in _navBarCaptures) {
+    final name = route == '/' ? 'splash' : route.substring(1);
 
-      await expectLater(
-        find.byType(MaterialApp),
-        matchesGoldenFile('goldens/$name$suffix.png'),
-      );
+    testWidgets('golden $name · three-button nav', (tester) async {
+      useHandset(padding: _threeButtonNav);
+      await capture(tester, route, false, '${name}_navbar');
     });
   }
 }

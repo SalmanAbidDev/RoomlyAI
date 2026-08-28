@@ -3,17 +3,20 @@ import 'package:flutter/material.dart';
 import '../state/app_state.dart';
 import '../theme/tokens.dart';
 
-/// The prototype draws its own 52px status bar inside a 390×844 shell. On a
-/// real device the OS owns that strip, so design offsets are re-based against
-/// the live safe-area inset.
+/// The prototype draws its own 52px status bar inside a 390×844 shell, so its
+/// `top` offsets are measured from above that strip. On a real device the OS
+/// owns it, so discount it and re-base on the live inset.
 double topInset(BuildContext context, double designTop) {
   final safe = MediaQuery.paddingOf(context).top;
   return safe + (designTop - 47).clamp(0, double.infinity);
 }
 
+/// The prototype draws no bottom system bar at all, so its `bottom` offsets are
+/// true distances from the screen edge. Keep them and add whatever the OS
+/// reserves — a gesture pill, or the much taller three-button navigation bar.
+/// This matches [StickyFooter], which insets the same way.
 double bottomInset(BuildContext context, double designBottom) {
-  final safe = MediaQuery.paddingOf(context).bottom;
-  return safe + (designBottom - 20).clamp(0, double.infinity);
+  return MediaQuery.paddingOf(context).bottom + designBottom;
 }
 
 /// Interior photography. The prototype runs every photo through a `--wash`

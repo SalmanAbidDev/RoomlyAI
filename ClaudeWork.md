@@ -176,16 +176,26 @@ hand-rolling a fifth variant.**
 
 ### The safe-area rebase — important
 
-The prototype draws its own 52 px status bar inside a fixed 390×844 shell, so its
-offsets (`top: 58px`, `padding-top: 62px`) include that strip. On a real device the OS
-owns it. `topInset(context, designTop)` in `widgets/common.dart` re-bases:
+The prototype is a fixed 390×844 shell that draws **its own 52 px status bar** and **no
+bottom system bar at all**. The two edges therefore rebase differently, and both live in
+`widgets/common.dart`:
 
 ```dart
-MediaQuery.paddingOf(context).top + (designTop - 47).clamp(0, ∞)
+topInset(context, designTop)    // safe.top + (designTop - 47)   — discount the mock bar
+bottomInset(context, designBot) // safe.bottom + designBot       — design value is real
 ```
 
-So when you port a new screen from the prototype, pass the **raw design value**
-(`topInset(context, 58)`), not a hand-computed one. Same idea for `bottomInset`.
+Top offsets (`top: 58`, `padding-top: 62`) are measured from *above* the mock status
+bar, so the 47 comes back off. Bottom offsets are true distances from the screen edge,
+so they are kept and the OS inset is added on top. `StickyFooter` insets the same way.
+
+**Always pass the raw design value** — `topInset(context, 58)`, `bottomInset(context, 30)` —
+never a hand-computed one.
+
+> Any screen that owns its bottom edge (no tab bar, no `StickyFooter`) **must** run its
+> bottom padding through `bottomInset`. Splash, onboarding and auth originally hardcoded
+> theirs, and their controls sat under a three-button navigation bar. See §7 — this is
+> not something an overflow assertion can catch.
 
 ---
 
@@ -244,13 +254,14 @@ production needs cut-out product imagery. Don't "fix" these with photos.
 
 ## 7. Testing and visual verification
 
-Three test files, 46 tests, all passing. `flutter analyze` is clean.
+Four files, **56 tests**, all passing. `flutter analyze` is clean.
 
 | File | What it does |
 | --- | --- |
+| `test/support/app_fonts.dart` | `loadAppFonts()` — Caprasimo, Figtree and the Material icon font. Every layout-sensitive test calls it |
 | `test/widget_test.dart` | Two flow tests: splash → onboarding, and onboarding → sign-in |
-| `test/routes_test.dart` | Pumps all 39 routes in **both themes**, fails on any `FlutterError` (overflow, assertion) |
-| `test/golden_capture_test.dart` | Renders 42 screens to PNGs in `test/goldens/` at 390×844, **with real fonts and real photos** |
+| `test/routes_test.dart` | Sweeps all 39 routes × {gesture nav, three-button nav} × {light, dark} for `FlutterError`s, then asserts 5 screens clear the navigation bar |
+| `test/golden_capture_test.dart` | Renders 45 PNGs into `test/goldens/` at 390×844 — 42 with no system insets, plus splash/onboard/auth again with a three-button bar (`*_navbar.png`) |
 
 Regenerate the images with:
 
@@ -258,15 +269,26 @@ Regenerate the images with:
 flutter test --update-goldens test/golden_capture_test.dart
 ```
 
-### Why both sweeps exist — do not delete the goldens
+### Three traps this suite exists to catch
 
-`routes_test.dart` runs with flutter_test's **default test font**, whose metrics differ
-from Figtree. It passed clean on two real overflows that only appear with the shipping
-font. The golden test loads the actual fonts (and the Material icon font, which
-flutter_test also doesn't wire up) and is the only check that sees the truth.
+**1. flutter_test substitutes a placeholder font.** Its metrics differ from Figtree, so
+text wraps in the wrong places and layout tests measure something that never ships.
+Two real overflows passed clean until fonts were loaded. **Call `loadAppFonts()` in any
+new test that reasons about layout.**
 
-**And the goldens only help if you look at them.** Four bugs in this project were
-invisible to every assertion and obvious in the PNG:
+**2. `pumpWidget` reuses the element tree.** `MaterialApp.initialRoute` only applies on
+first build, so pumping `RoomlyApp(initialRoute: …)` in a loop kept re-rendering the
+*first* route — the sweep silently tested one screen 39 times. Fixed with a
+`key: ValueKey(route)` per iteration. If you add a route loop, give it a fresh key.
+
+**3. Content under the system bar throws nothing.** It lays out fine and just renders
+wrong, so no exception sweep can see it. That is why `routes_test.dart` also asserts
+concrete geometry — the bottom-most control on one screen per inset mechanism
+(`bottomInset`, `StickyFooter`, tab bar) must sit above `height - padding.bottom`.
+
+### The goldens only help if you look at them
+
+Four bugs here were invisible to every assertion and obvious in the PNG:
 
 - `_RefineCard` titles wrapped to two lines and overflowed a fixed `childAspectRatio`
   → switched to `mainAxisExtent`.
@@ -288,7 +310,7 @@ So: after a layout change, run the goldens **and open the PNGs.**
 flutter pub get
 flutter run                # android / ios
 flutter analyze            # expect: No issues found!
-flutter test               # expect: 46 tests passed
+flutter test               # expect: 56 tests passed
 ```
 
 **Platforms: android + ios only.** A `web/` folder was added temporarily during the

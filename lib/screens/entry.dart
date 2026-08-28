@@ -211,7 +211,7 @@ class _SplashScreenState extends State<SplashScreen>
             Positioned(
               left: 0,
               right: 0,
-              bottom: 46,
+              bottom: bottomInset(context, 46),
               child: Text(
                 'TAP TO CONTINUE',
                 textAlign: TextAlign.center,
@@ -255,11 +255,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final c = RoomlyTheme.of(context);
     final page = onboarding[_page];
 
+    // Size the hero against the space the content actually gets, so a
+    // three-button navigation bar eats into the photo rather than the copy.
+    final heroHeight =
+        (MediaQuery.sizeOf(context).height -
+            MediaQuery.paddingOf(context).bottom) *
+        0.55;
+
     return RoomlyScaffold(
       child: Column(
         children: [
           SizedBox(
-            height: MediaQuery.sizeOf(context).height * 0.55,
+            height: heroHeight,
             child: ClipRRect(
               borderRadius: const BorderRadius.vertical(
                 bottom: Radius.circular(36),
@@ -306,7 +313,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ),
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(26, 34, 26, 30),
+              padding: EdgeInsets.fromLTRB(
+                26,
+                34,
+                26,
+                bottomInset(context, 30),
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -633,7 +645,12 @@ class AuthScreen extends StatelessWidget {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(26, 30, 26, 34),
+                padding: EdgeInsets.fromLTRB(
+                  26,
+                  30,
+                  26,
+                  bottomInset(context, 34),
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
